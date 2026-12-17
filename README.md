@@ -1,6 +1,6 @@
 # SafeRail AI
 
-https://github.com/user-attachments/assets/6032c591-4dc2-4536-9698-e269e323414d
+https://github.com/user-attachments/assets/198dda1a-c016-4e35-8595-0d9fc84dd672
 
 SafeRail AI checks drafts against workplace policies while employees write in a browser. After a typing pause, the writing assistant shows the result beside the editor. When a check flags a draft, the toolbar popup can show the policy, the reason, the matching words, and the time of the check. The employee can edit the draft or request a rewrite and review the new result before sending.
 
