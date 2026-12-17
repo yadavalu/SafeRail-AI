@@ -95,6 +95,7 @@ BASE_MODEL = "llama3.1:8b-instruct-q4_K_M"
 OLLAMA_MODEL = "saferail-llama"
 POLICY_CACHE = {}
 USER_GROUP_CACHE = {}
+DENIED_ENTITIES_CACHE = []
 
 VALID_GROUPS = ["engineering", "finance", "administrative"]
 GROUP_MODELS = {g: f"saferail-{g}" for g in VALID_GROUPS}
@@ -205,7 +206,15 @@ def ensure_spacy_model():
         logger.info("SpaCy model downloaded successfully", model=SPACY_MODEL)
 
 def update_policy_caches():
-    """Updates the in-memory cache for all groups."""
+    """Refresh policy and entity caches from Firestore."""
+    global DENIED_ENTITIES_CACHE
+    if db:
+        try:
+            settings = db.collection("config").document("settings").get()
+            if settings.exists:
+                DENIED_ENTITIES_CACHE = settings.to_dict().get("denied_entities", []) or []
+        except Exception as e:
+            logger.warning("Failed to refresh policy settings cache", error=str(e))
     for group in VALID_GROUPS:
         rules_content = get_effective_rules(group)
         system_prompt = get_system_prompt(rules_content)
@@ -327,15 +336,10 @@ def analyze_llm():
 
 @app.route("/analyze", methods=["POST"])
 def analyze():
-    data = request.json
+    data = request.get_json(silent=True) or {}
     text = data.get("text", "")
     if not text: return jsonify([])
-    denied_entities = []
-    if db:
-        try:
-            doc = db.collection("config").document("settings").get()
-            if doc.exists: denied_entities = doc.to_dict().get("denied_entities", [])
-        except Exception: pass
+    denied_entities = DENIED_ENTITIES_CACHE
     results = analyzer.analyze(text=text, language='en')
     response = []
     for r in results:
@@ -486,9 +490,8 @@ def get_analytics():
             if doc_snap.exists:
                 analytics_data.update(doc_snap.to_dict())
                 
-            incidents_ref = db.collection("incidents").stream()
+            incidents_ref = db.collection("incidents").order_by("date", direction=firestore.Query.DESCENDING).stream()
             incidents = [doc.to_dict() for doc in incidents_ref]
-            incidents.sort(key=lambda x: x.get("date", ""), reverse=True)
             
             analytics_data["warning"] = 0
             analytics_data["violation"] = 0
@@ -502,9 +505,8 @@ def get_analytics():
                 
             analytics_data["recent_incidents"] = incidents[:10]
         else:
-            incidents_ref = db.collection("incidents").where("email", "==", email).stream()
+            incidents_ref = db.collection("incidents").where("email", "==", email).order_by("date", direction=firestore.Query.DESCENDING).limit(10).stream()
             incidents = [doc.to_dict() for doc in incidents_ref]
-            incidents.sort(key=lambda x: x.get("date", ""), reverse=True)
             
             for inc in incidents:
                 severity = inc.get("severity")
@@ -617,6 +619,7 @@ def save_settings():
                     formatted_rules.append(f"{i}. {title}: {rule_text}")
                 elif rule_text:
                     formatted_rules.append(f"{i}. {rule_text}")
+            update_policy_caches()
             db.collection("config").document("settings").set({"compliance_rules": "\n".join(formatted_rules)}, merge=True)
                 
         if employees is not None:

@@ -69,6 +69,7 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
 
     // 3. RUN LLM CHECK (Only if not already flagged by Presidio)
     if (finalStatus === "green") {
+      const modelType = await storage.get("modelType") || "gemini"
       const geminiEndpoint = await getBackendUrl("/gemini/chat")
       const endpoint = await storage.get("ollamaEndpoint") || (modelType === "gemini" ? geminiEndpoint : DEFAULT_OLLAMA)
       

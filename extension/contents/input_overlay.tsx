@@ -1,15 +1,23 @@
-import { useStorage } from "@plasmohq/storage/hook"
-import type { PlasmoCSConfig } from "plasmo"
-import { useState, useEffect, useRef } from "react"
-import { sendToBackground } from "@plasmohq/messaging"
-import styleText from "data-text:./input_overlay.css"
 import localUnsafeDomainsText from "data-text:../assets/unsafe_domains.txt"
+import styleText from "data-text:./input_overlay.css"
+import type { PlasmoCSConfig } from "plasmo"
+import { useEffect, useRef, useState } from "react"
 
-// Import SVG assets
-import greenIcon from "data-base64:../assets/green.svg"
-import orangeIcon from "data-base64:../assets/orange.svg"
-import redIcon from "data-base64:../assets/red.svg"
-import greyIcon from "data-base64:../assets/grey.svg"
+import { sendToBackground } from "@plasmohq/messaging"
+
+import { useAppearance } from "../ui"
+import {
+  checkDescription,
+  checkTitle,
+  idleCheck,
+  useDraftPublisher,
+  type DraftCheck
+} from "../utils/draft-check"
+import {
+  clearDraftHighlight,
+  findDraftExcerpt,
+  highlightDraft
+} from "../utils/draft-highlight"
 
 export const config: PlasmoCSConfig = {
   matches: ["<all_urls>"]
@@ -24,14 +32,26 @@ export const getStyle = () => {
 // --- MAIN COMPONENT ---
 
 const ResetIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round">
     <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
     <path d="M3 3v5h5" />
   </svg>
 )
 
 const MinimizeIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round">
     <path d="M4 14h6v6" />
     <path d="M20 10h-6V4" />
     <path d="M14 10l7-7" />
@@ -39,93 +59,16 @@ const MinimizeIcon = () => (
   </svg>
 )
 
-const isAllowedOnSendSite = (): boolean => {
-  const host = window.location.hostname.toLowerCase()
-  return (
-    host.includes("gmail.com") ||
-    host.includes("mail.google.com") ||
-    host.includes("outlook") ||
-    host.includes("yahoo.com") ||
-    host.includes("yahoo.")
-  )
-}
-
-const NAMED_ENTITIES: Record<string, string> = {
-  'ä': 'auml', 'Ä': 'Auml',
-  'ö': 'ouml', 'Ö': 'Ouml',
-  'ü': 'uuml', 'Ü': 'Uuml',
-  'ß': 'szlig',
-  '&': 'amp',
-  '<': 'lt',
-  '>': 'gt',
-  '"': 'quot',
-  "'": 'apos',
-  'é': 'eacute', 'É': 'Eacute',
-  'è': 'egrave', 'È': 'Egrave',
-  'à': 'agrave', 'À': 'Agrave',
-  'ç': 'ccedil', 'Ç': 'Ccedil'
-}
-
-const DECOMPOSED_MAP: Record<string, string> = {
-  'ä': 'a\u0308', 'Ä': 'A\u0308',
-  'ö': 'o\u0308', 'Ö': 'O\u0308',
-  'ü': 'u\u0308', 'Ü': 'U\u0308',
-  'é': 'e\u0301', 'É': 'E\u0301',
-  'è': 'e\u0300', 'È': 'E\u0300',
-  'à': 'a\u0300', 'À': 'A\u0300',
-}
-
-const getCharRegexPattern = (char: string): string => {
-  if (char === ' ' || char === '\u00a0') {
-    return '(?:[ \u00a0]|&nbsp;|&#160;|&#x0*[aA]0;)'
-  }
-  
-  const code = char.charCodeAt(0)
-  
-  if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122)) {
-    return char
-  }
-  
-  if (code > 127 || ['&', '<', '>', '"', "'"].includes(char)) {
-    const hex = code.toString(16)
-    const parts = [
-      char.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')
-    ]
-    
-    const decomposed = DECOMPOSED_MAP[char]
-    if (decomposed) {
-      parts.push(decomposed)
-    }
-    
-    const named = NAMED_ENTITIES[char]
-    if (named) {
-      parts.push(`&${named};`)
-    }
-    
-    parts.push(`&#${code};`)
-    parts.push(`&#[xX]0*${hex};`)
-    
-    return `(?:${parts.join('|')})`
-  }
-  
-  return char.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')
-}
-
 const ComplianceWidget = () => {
-  const [theme] = useStorage("theme", "system")
-  const [analysisMode] = useStorage("analysisMode", "onsend")
-  const [realTimeAnalysis] = useStorage("realTimeAnalysis", false)
-  const effectiveMode = analysisMode || (realTimeAnalysis ? "realtime" : "onsend")
-  const [status, setStatus] = useState<"grey" | "green" | "warn" | "clear_warn" | "error">("grey")
-  const [explanation, setExplanation] = useState<string | null>("Ready to check.")
+  const { applied: appliedTheme } = useAppearance()
+  const [check, setCheck] = useState<DraftCheck>(idleCheck)
+  useDraftPublisher(check)
+  const { status } = check
+  const loading = status === "checking"
+  const [sessionVersion, setSessionVersion] = useState(0)
   const [unsafeDomains, setUnsafeDomains] = useState<string[]>([])
 
-  const sendButtonRef = useRef<HTMLElement | null>(null)
-  const isProgrammaticSend = useRef(false)
-
   const [isVisible, setIsVisible] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [isConfidential, setIsConfidential] = useState(false)
   const [isRewriting, setIsRewriting] = useState(false)
   const [isExpanded, setIsExpanded] = useState(false)
   const [isManuallyMinimized, setIsManuallyMinimized] = useState(false)
@@ -133,22 +76,24 @@ const ComplianceWidget = () => {
 
   const lastElement = useRef<HTMLElement | null>(null)
   const widgetRef = useRef<HTMLDivElement>(null)
-  const isMouseOverWidget = useRef(false)
   const isRewritingRef = useRef(false)
   const isProgrammaticUpdateRef = useRef(false)
 
-  const statusRef = useRef<"grey" | "green" | "warn" | "clear_warn" | "error">("grey")
-  const isLoadingRef = useRef(false)
-
-  const updateStatus = (newStatus: "grey" | "green" | "warn" | "clear_warn" | "error") => {
-    setStatus(newStatus)
-    statusRef.current = newStatus
-  }
-
-  const updateLoading = (newLoading: boolean) => {
-    setLoading(newLoading)
-    isLoadingRef.current = newLoading
-  }
+  const revision = useRef(0)
+  useEffect(() => {
+    const changed = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string
+    ) => {
+      if (area === "sync" && changes.adminUser) {
+        revision.current++
+        setCheck(idleCheck)
+        setSessionVersion((n) => n + 1)
+      }
+    }
+    chrome.storage.onChanged.addListener(changed)
+    return () => chrome.storage.onChanged.removeListener(changed)
+  }, [])
 
   const [dragPos, setDragPos] = useState({ x: 0, y: 0 })
   const [isDragging, setIsDragging] = useState(false)
@@ -161,28 +106,34 @@ const ComplianceWidget = () => {
 
   const getSenderEmail = (): string => {
     try {
-      const profileLink = document.querySelector('a[href^="https://accounts.google.com/SignOutOptions"]')
+      const profileLink = document.querySelector(
+        'a[href^="https://accounts.google.com/SignOutOptions"]'
+      )
       if (profileLink) {
         const title = profileLink.getAttribute("title")
         const match = title?.match(/\(([^)]+)\)/)
         if (match?.[1]) return match[1].trim()
       }
 
-      const accountDiv = document.querySelector('div[aria-label^="Google Account:"]')
+      const accountDiv = document.querySelector(
+        'div[aria-label^="Google Account:"]'
+      )
       if (accountDiv) {
         const label = accountDiv.getAttribute("aria-label")
         const match = label?.match(/\(([^)]+)\)/)
         if (match?.[1]) return match[1].trim()
       }
 
-      const gbEl = document.querySelector('.gb_d.gb_Qa.gb_h, .gb_b.gb_da')
+      const gbEl = document.querySelector(".gb_d.gb_Qa.gb_h, .gb_b.gb_da")
       if (gbEl) {
         const label = gbEl.getAttribute("aria-label")
         const match = label?.match(/([^:\s\(\)]+@[^:\s\(\)]+\.[a-zA-Z]+)/)
         if (match) return match[0].trim()
       }
 
-      const outlookUser = document.querySelector('#O365_HeaderLeftRegion div[title*="@"]')
+      const outlookUser = document.querySelector(
+        '#O365_HeaderLeftRegion div[title*="@"]'
+      )
       if (outlookUser) {
         const title = outlookUser.getAttribute("title")
         if (title && title.includes("@")) return title.trim()
@@ -197,31 +148,41 @@ const ComplianceWidget = () => {
     const emails: string[] = []
     try {
       // Gmail: Check for elements with attribute 'email'
-      const gmailChips = document.querySelectorAll('span[email], div[email]')
-      gmailChips.forEach(el => {
-        const email = el.getAttribute('email')
-        if (email && email.includes('@')) {
+      const gmailChips = document.querySelectorAll("span[email], div[email]")
+      gmailChips.forEach((el) => {
+        const email = el.getAttribute("email")
+        if (email && email.includes("@")) {
           emails.push(email.trim().toLowerCase())
         }
       })
-      
+
       // Gmail fallback: data-hovercard-id is often the email for hovercard
-      const hovercardEls = document.querySelectorAll('[data-hovercard-id]')
-      hovercardEls.forEach(el => {
-        const id = el.getAttribute('data-hovercard-id')
-        if (id && id.includes('@')) {
+      const hovercardEls = document.querySelectorAll("[data-hovercard-id]")
+      hovercardEls.forEach((el) => {
+        const id = el.getAttribute("data-hovercard-id")
+        if (id && id.includes("@")) {
           emails.push(id.trim().toLowerCase())
         }
       })
 
       // Outlook: Chips often have data-emailaddress or title containing email
-      const outlookChips = document.querySelectorAll('[data-emailaddress], [title*="@"]')
-      outlookChips.forEach(el => {
-        const email = el.getAttribute('data-emailaddress') || el.getAttribute('title')
-        if (email && email.includes('@') && !email.includes('SignOut') && !email.includes('Account')) {
-          const match = email.match(/<([^>]+)>/) || email.match(/([^<>\s@]+@[^<>\s@]+\.[a-zA-Z]+)/)
+      const outlookChips = document.querySelectorAll(
+        '[data-emailaddress], [title*="@"]'
+      )
+      outlookChips.forEach((el) => {
+        const email =
+          el.getAttribute("data-emailaddress") || el.getAttribute("title")
+        if (
+          email &&
+          email.includes("@") &&
+          !email.includes("SignOut") &&
+          !email.includes("Account")
+        ) {
+          const match =
+            email.match(/<([^>]+)>/) ||
+            email.match(/([^<>\s@]+@[^<>\s@]+\.[a-zA-Z]+)/)
           if (match) {
-            emails.push(match[0].replace(/[<>]/g, '').trim().toLowerCase())
+            emails.push(match[0].replace(/[<>]/g, "").trim().toLowerCase())
           }
         }
       })
@@ -231,62 +192,45 @@ const ComplianceWidget = () => {
     return [...new Set(emails)]
   }
 
-  // Determine actual theme
-  const [systemTheme, setSystemTheme] = useState<"light" | "dark">("light")
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
-    setSystemTheme(mediaQuery.matches ? "dark" : "light")
-
-    const handler = (e: MediaQueryListEvent) => {
-      setSystemTheme(e.matches ? "dark" : "light")
-    }
-
-    if (mediaQuery.addEventListener) {
-      mediaQuery.addEventListener("change", handler)
-    } else {
-      mediaQuery.addListener(handler)
-    }
-
-    return () => {
-      if (mediaQuery.removeEventListener) {
-        mediaQuery.removeEventListener("change", handler)
-      } else {
-        mediaQuery.removeListener(handler)
-      }
-    }
-  }, [])
-
-  const appliedTheme = theme === "system" ? systemTheme : theme
-
   // Auto-expand on error/warn
   useEffect(() => {
-    if (!isManuallyMinimized && (status === "warn" || status === "clear_warn" || status === "error")) {
-        setIsExpanded(true)
+    if (
+      !isManuallyMinimized &&
+      (status === "warn" || status === "clear_warn" || status === "error")
+    ) {
+      setIsExpanded(true)
     }
   }, [status, isManuallyMinimized])
 
   // Load Unsafe Domains from Firebase or Local
   useEffect(() => {
     const fetchDomains = async () => {
-        try {
-            const response = await sendToBackground({ name: "get-settings" })
-            if (response && response.settings && response.settings.unsafe_domains) {
-                const domains = response.settings.unsafe_domains.split("\n").map(s => s.trim().toLowerCase()).filter(Boolean)
-                setUnsafeDomains(domains)
-                return
-            }
-        } catch (e) {
-            console.error("Failed to fetch remote domains:", e)
+      try {
+        const response = await sendToBackground({ name: "get-settings" })
+        if (typeof response?.settings?.unsafe_domains === "string") {
+          const domains = response.settings.unsafe_domains
+            .split("\n")
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean)
+          setUnsafeDomains(domains)
+          return
         }
-        setUnsafeDomains(localUnsafeDomainsText.split("\n").map(s => s.trim().toLowerCase()).filter(Boolean))
+      } catch (e) {
+        console.error("Failed to fetch remote domains:", e)
+      }
+      setUnsafeDomains(
+        localUnsafeDomainsText
+          .split("\n")
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      )
     }
     fetchDomains()
   }, [])
 
   const isCurrentSiteUnsafe = (): string | null => {
     const currentHost = window.location.hostname.toLowerCase()
-    return unsafeDomains.find(d => currentHost.includes(d)) || null
+    return unsafeDomains.find((d) => currentHost.includes(d)) || null
   }
 
   const getPlatformContext = (): string => {
@@ -300,27 +244,34 @@ const ComplianceWidget = () => {
   }
 
   const isTextField = (element: HTMLElement | null): boolean => {
-    if (!element) return false
-    if (element.getAttribute("class") === "elementToProof") return true
-    if (element.getAttribute("aria-label") === "Message body") return true 
-    const hasEditableClass = (el: HTMLElement) => el.classList.contains("editable") || el.classList.contains("textarea")
-    if (hasEditableClass(element) || (element.parentElement && hasEditableClass(element.parentElement))) return true
-    if (element.tagName === "TEXTAREA") return true
-    if (element.tagName === "INPUT") {
-      const type = element.getAttribute("type")?.toLowerCase() || "text"
-      return !["checkbox", "radio", "button", "submit", "hidden", "range", "color", "file"].includes(type)
+    if (
+      !element ||
+      element.closest('[aria-disabled="true"], [aria-readonly="true"]')
+    )
+      return false
+    const autocomplete = element.getAttribute("autocomplete") || ""
+    if (/(?:password|one-time-code|cc-)/i.test(autocomplete)) return false
+    if (element instanceof HTMLInputElement) {
+      return (
+        !element.disabled &&
+        !element.readOnly &&
+        ["text", "search", "url", "email", "tel"].includes(element.type)
+      )
     }
+    if (element instanceof HTMLTextAreaElement)
+      return !element.disabled && !element.readOnly
     return element.isContentEditable
   }
 
   const getTextFromElement = (element: HTMLElement): string => {
-    if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") return (element as HTMLInputElement).value || ""
+    if (element.tagName === "INPUT" || element.tagName === "TEXTAREA")
+      return (element as HTMLInputElement).value || ""
     return element.innerText || ""
   }
 
   const setTextToElement = (element: HTMLElement, text: string) => {
     if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") {
-      (element as HTMLInputElement).value = text
+      ;(element as HTMLInputElement).value = text
     } else {
       element.innerText = text
     }
@@ -330,467 +281,191 @@ const ComplianceWidget = () => {
     isProgrammaticUpdateRef.current = false
   }
 
-  const underlineText = (element: HTMLElement, textToHighlight: string, status: "warn" | "clear_warn" | "error") => {
-    if (!textToHighlight || !textToHighlight.trim() || !element) return
-    if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") return
-
-    const color = status === "clear_warn" ? "#ff3b30" : "#ff9500"
-    const styleString = `text-decoration: underline wavy ${color}; text-decoration-skip-ink: none;`
-
-    const html = element.innerHTML
-    if (html.includes(styleString)) return
-
-    // Strip Google spellcheck span tags first
-    const googleSpanRegex = /<span([^>]*?(?:data-ddnwab|class="[^"]*?(?:Asgive|\bng\b)[^"]*?")[^>]*?)>([\s\S]*?)<\/span>/gi
-    const cleanedHTML = html.replace(googleSpanRegex, '$2')
-
-    const normalizedText = textToHighlight.normalize("NFC")
-    let pattern = ""
-    for (let i = 0; i < normalizedText.length; i++) {
-      pattern += getCharRegexPattern(normalizedText[i])
-    }
-    const regex = new RegExp(`(${pattern})`, 'gi')
-
-    let replaced = false
-    const newHTML = cleanedHTML.replace(regex, (match) => {
-      replaced = true
-      return `<span class="saferail-highlight" style="${styleString}">${match}</span>`
-    })
-
-    if (replaced) {
-      element.innerHTML = newHTML
-      isProgrammaticUpdateRef.current = true
-      element.dispatchEvent(new Event("input", { bubbles: true }))
-      isProgrammaticUpdateRef.current = false
-    }
-  }
-
-  const clearUnderlines = (element: HTMLElement) => {
-    if (!element || element.tagName === "INPUT" || element.tagName === "TEXTAREA") return
-
-    const html = element.innerHTML
-    if (!html.includes("saferail-highlight")) return
-
-    const cleanHTML = html.replace(/<span[^>]*class="saferail-highlight"[^>]*>([\s\S]*?)<\/span>/gi, '$1')
-
-    element.innerHTML = cleanHTML
-    isProgrammaticUpdateRef.current = true
-    element.dispatchEvent(new Event("input", { bubbles: true }))
-    isProgrammaticUpdateRef.current = false
-  }
-
-  const checkCompliance = async (text: string, force = false): Promise<"grey" | "green" | "warn" | "clear_warn" | "error"> => {
-    if (!text.trim()) {
-      updateStatus("grey")
-      setExplanation("Ready to check.")
-      lastAnalyzedText.current = ""
-      setIsManuallyMinimized(false)
-      return "grey"
-    }
-
-    const unsafeMatch = isCurrentSiteUnsafe()
-    let securityMsg = ""
-
-    if (unsafeMatch) {
-        securityMsg = `SECURITY ALERT: ${unsafeMatch} is prohibited.`
-        updateStatus("clear_warn")
-        setExplanation(securityMsg)
-    } 
-
-    if (!force && text.trim() === lastAnalyzedText.current.trim() && !unsafeMatch) return statusRef.current
-
-    const editor = lastElement.current || (document.activeElement as HTMLElement)
-    if (editor) {
-      clearUnderlines(editor)
-    }
-
-    updateLoading(true)
-    setIsManuallyMinimized(false) // Reset on new check
-
-    const platform = getPlatformContext()
-
-    const response = await sendToBackground({
-      name: "check-text",
-      body: { 
-        text, 
-        platform, 
-        senderEmail: getSenderEmail(),
-        recipientEmails: getRecipientEmails()
+  const checkCompliance = async (editor: HTMLElement, force = false) => {
+    const text = getTextFromElement(editor)
+    if (!text.trim() || (!force && text === lastAnalyzedText.current)) return
+    clearDraftHighlight()
+    const ticket = ++revision.current
+    const current = () =>
+      revision.current === ticket &&
+      lastElement.current === editor &&
+      getTextFromElement(editor) === text
+    const unsafe = isCurrentSiteUnsafe()
+    setCheck({ status: "checking" })
+    setIsManuallyMinimized(false)
+    try {
+      const result = await sendToBackground({
+        name: "check-text",
+        body: {
+          text,
+          platform: getPlatformContext(),
+          senderEmail: getSenderEmail(),
+          recipientEmails: getRecipientEmails()
+        }
+      })
+      if (!current()) {
+        if (revision.current === ticket) setCheck(idleCheck)
+        return
       }
-    })
-
-    updateLoading(false)
-
-    let finalStatus = response.status
-    let finalExplanation = response.explanation
-    const confidentialDetected = response.confidential || false
-    setIsConfidential(confidentialDetected)
-
-    if (unsafeMatch) {
-        finalStatus = "clear_warn"
-        finalExplanation = `${securityMsg}\n${response.explanation}`
+      const status =
+        unsafe || result.confidential ? "clear_warn" : result.status
+      const finding = status === "warn" || status === "clear_warn"
+      const excerpt = finding
+        ? findDraftExcerpt(text, result.highlight)
+        : undefined
+      setCheck({
+        status,
+        confidential: !!result.confidential,
+        explanation: [
+          unsafe && `Drafting is restricted on ${unsafe}.`,
+          result.explanation
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        policy: finding
+          ? [unsafe && "Restricted domain: " + unsafe, result.policy]
+              .filter(Boolean)
+              .join("\n")
+          : undefined,
+        excerpt:
+          excerpt && excerpt.length > 240
+            ? excerpt.slice(0, 237) + "…"
+            : excerpt,
+        checkedAt: status === "grey" ? undefined : Date.now()
+      })
+      if (status !== "error") lastAnalyzedText.current = text
+      if (excerpt) highlightDraft(editor, excerpt, status === "clear_warn")
+    } catch {
+      if (current())
+        setCheck({
+          status: "error",
+          checkedAt: Date.now(),
+          explanation:
+            "The check could not finish. Check your connection and try again."
+        })
     }
-
-    if (confidentialDetected) {
-        finalStatus = "clear_warn"
-    }
-
-    updateStatus(finalStatus)
-    setExplanation(finalExplanation)
-    
-    if (editor && (finalStatus === "warn" || finalStatus === "clear_warn") && response.highlight) {
-      underlineText(editor, response.highlight, finalStatus)
-    }
-
-    lastAnalyzedText.current = text
-    return finalStatus
   }
 
   const handleRewrite = async () => {
-    if (!lastElement.current) return
-    const text = getTextFromElement(lastElement.current)
-    if (!text.trim()) return
-
+    const editor = lastElement.current
+    if (!editor || isRewritingRef.current) return
+    const text = getTextFromElement(editor)
+    const ticket = ++revision.current
     setIsRewriting(true)
+    setCheck({ status: "rewriting" })
     isRewritingRef.current = true
-    const response = await sendToBackground({
-      name: "rewrite-text",
-      body: { text }
-    })
-
-    if (response.rewrittenText) {
-      setTextToElement(lastElement.current, response.rewrittenText)
-      // Trust the rewrite and skip checking for compliance as requested
-      updateStatus("green")
-      setExplanation("Rewritten for compliance.")
+    try {
+      const response = await sendToBackground({
+        name: "rewrite-text",
+        body: { text }
+      })
+      if (
+        revision.current !== ticket ||
+        editor !== lastElement.current ||
+        getTextFromElement(editor) !== text
+      )
+        return
+      if (!response.rewrittenText)
+        throw new Error(response.error || "Try again.")
+      setTextToElement(editor, response.rewrittenText)
       setIsExpanded(false)
       setIsManuallyMinimized(true)
-      lastAnalyzedText.current = response.rewrittenText
-    } else if (response.error) {
-      setExplanation(`Rewrite Error: ${response.error}`)
-      updateStatus("error")
+      await checkCompliance(editor, true)
+    } catch (reason) {
+      if (ticket === revision.current) {
+        setCheck({
+          status: "error",
+          checkedAt: Date.now(),
+          explanation: "Couldn’t rewrite the draft. " + reason.message
+        })
+      }
+    } finally {
+      setIsRewriting(false)
+      isRewritingRef.current = false
     }
-    setIsRewriting(false)
-    isRewritingRef.current = false
   }
 
   const handleManualCheck = () => {
     if (lastElement.current) {
-      checkCompliance(getTextFromElement(lastElement.current), true)
+      if (typingTimer.current) clearTimeout(typingTimer.current)
+      checkCompliance(lastElement.current, true)
     }
   }
 
   useEffect(() => {
-    const handleInput = (e: Event) => {
-      if (isProgrammaticUpdateRef.current || isRewritingRef.current) return // Skip checking during programmatic changes
-      const target = e.target as HTMLElement
-      if (!isTextField(target)) return
-      lastElement.current = target
-
-      if (effectiveMode !== "realtime") {
-        updateStatus("grey")
-        setExplanation("Ready to check.")
+    let focusTimer: ReturnType<typeof setTimeout>
+    const reset = (next: DraftCheck | null = idleCheck) => {
+      revision.current++
+      if (typingTimer.current) clearTimeout(typingTimer.current)
+      lastAnalyzedText.current = ""
+      clearDraftHighlight()
+      setCheck((previous) =>
+        next
+          ? previous.status === next.status && !previous.checkedAt
+            ? previous
+            : next
+          : previous.checkedAt
+            ? previous
+            : idleCheck
+      )
+      setIsManuallyMinimized(false)
+    }
+    const handleInput = (event: Event) => {
+      const editor = event.target as HTMLElement
+      if (isProgrammaticUpdateRef.current || !isTextField(editor)) return
+      const text = getTextFromElement(editor)
+      reset(text.trim() ? { status: "editing" } : idleCheck)
+      lastElement.current = editor
+      setIsVisible(true)
+      if (!text.trim()) {
+        setIsExpanded(false)
         return
       }
-
-      const text = getTextFromElement(target)
-
-      if (typingTimer.current) clearTimeout(typingTimer.current)
-
-      const lastChar = text.trim().slice(-1)
-      const isSentenceEnd = [".", "!", "?", "\n"].includes(lastChar)
-      const delay = isSentenceEnd ? 800 : 2000
-
-      typingTimer.current = setTimeout(() => checkCompliance(text), delay) 
+      const delay = /[.!?]\s*$|\n$/.test(text) ? 550 : 1100
+      typingTimer.current = setTimeout(() => checkCompliance(editor), delay)
+    }
+    const handleFocusChange = () => {
+      clearTimeout(focusTimer)
+      focusTimer = setTimeout(() => {
+        const editor = document.activeElement as HTMLElement
+        // Focus inside the extension is retargeted to its shadow host.
+        const root = widgetRef.current?.getRootNode()
+        if (root instanceof ShadowRoot && root.host === editor) return
+        if (isTextField(editor)) {
+          if (lastElement.current === editor) return
+          reset()
+          lastElement.current = editor
+          setIsVisible(true)
+          setIsExpanded(false)
+          checkCompliance(editor)
+        } else {
+          reset(null)
+          lastElement.current = null
+          setIsVisible(false)
+          setIsExpanded(false)
+        }
+      }, 0)
     }
     document.addEventListener("input", handleInput)
-    return () => document.removeEventListener("input", handleInput)
-  }, [unsafeDomains, effectiveMode]) // Re-bind if domains/mode change
-
-  useEffect(() => {
-    const handleFocusChange = () => {
-      setTimeout(() => {
-        const activeEl = document.activeElement as HTMLElement
-        if (isTextField(activeEl)) {
-            lastElement.current = activeEl
-            if (effectiveMode !== "realtime" && !isAllowedOnSendSite()) {
-                setIsVisible(false)
-                setIsExpanded(false)
-                return
-            }
-            setIsVisible(true)
-            
-            if (effectiveMode !== "realtime") {
-                updateStatus("grey")
-                setExplanation("Ready to check.")
-                setIsManuallyMinimized(false)
-                return
-            }
-
-            const text = getTextFromElement(activeEl)
-            if (!text.trim()) {
-                updateStatus("grey")
-                setExplanation("Ready to check.")
-                setIsManuallyMinimized(false)
-            } else {
-                checkCompliance(text)
-            }
-        } else {
-            // Check if focus is moving to the widget itself or if mouse is over it
-            setTimeout(() => {
-                if (isMouseOverWidget.current || (widgetRef.current && widgetRef.current.contains(document.activeElement))) return
-                
-                // If real-time is off and we are scanning/loading or displaying a warning/error, do not auto-hide the widget on focus loss
-                if (effectiveMode !== "realtime" && (isLoadingRef.current || ["warn", "clear_warn", "error"].includes(statusRef.current))) {
-                    return
-                }
-
-                setIsVisible(false)
-                setIsExpanded(false)
-                setIsManuallyMinimized(false)
-            }, 50)
-        }
-      }, 100)
-    }
-
     document.addEventListener("focusin", handleFocusChange)
     document.addEventListener("focusout", handleFocusChange)
+    handleFocusChange()
     return () => {
-        document.removeEventListener("focusin", handleFocusChange)
-        document.removeEventListener("focusout", handleFocusChange)
+      revision.current++
+      lastElement.current = null
+      clearDraftHighlight()
+      clearTimeout(focusTimer)
+      if (typingTimer.current) clearTimeout(typingTimer.current)
+      document.removeEventListener("input", handleInput)
+      document.removeEventListener("focusin", handleFocusChange)
+      document.removeEventListener("focusout", handleFocusChange)
     }
-  }, [unsafeDomains, effectiveMode])
-
-  const findSendButton = (el: HTMLElement | null): HTMLElement | null => {
-    let current: HTMLElement | null = el
-    for (let i = 0; i < 5 && current; i++) {
-      const tooltip = current.getAttribute("data-tooltip") || ""
-      const ariaLabel = current.getAttribute("aria-label") || ""
-      const role = current.getAttribute("role") || ""
-      const text = current.innerText || ""
-      
-      if (
-        (role === "button" && (tooltip.toLowerCase().includes("send") || ariaLabel.toLowerCase().includes("send"))) ||
-        (text.trim().toLowerCase() === "send") ||
-        (current.tagName === "BUTTON" && text.trim().toLowerCase() === "send")
-      ) {
-        return current
-      }
-      current = current.parentElement
-    }
-    return null
-  }
-
-  const handleDismissAndSend = () => {
-    const textElement = lastElement.current || (document.activeElement as HTMLElement)
-    if (textElement) {
-      clearUnderlines(textElement)
-    }
-    if (sendButtonRef.current) {
-      isProgrammaticSend.current = true
-      sendButtonRef.current.click()
-      isProgrammaticSend.current = false
-      setIsExpanded(false)
-      setIsVisible(false)
-    }
-  }
-
-  useEffect(() => {
-    const handleSendClick = async (e: MouseEvent) => {
-      if (isProgrammaticSend.current) return
-
-      const target = e.target as HTMLElement
-      const sendBtn = findSendButton(target)
-      if (!sendBtn) return
-
-      if (!isAllowedOnSendSite()) return
-
-      if (effectiveMode === "realtime") {
-        const textElement = lastElement.current || (document.activeElement as HTMLElement)
-        if (textElement) {
-          clearUnderlines(textElement)
-        }
-        return
-      }
-
-      // Intercept Send button click!
-      e.preventDefault()
-      e.stopPropagation()
-      e.stopImmediatePropagation()
-
-      sendButtonRef.current = sendBtn
-
-      // Clear visual pressed/focused states on the Send button
-      sendBtn.blur()
-      sendBtn.classList.remove("T-I-JW", "T-I-KO")
-      sendBtn.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))
-      sendBtn.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }))
-
-      const textElement = lastElement.current || (document.activeElement as HTMLElement)
-      if (!textElement || !isTextField(textElement)) {
-        isProgrammaticSend.current = true
-        sendBtn.click()
-        isProgrammaticSend.current = false
-        return
-      }
-
-      setIsVisible(true)
-      setIsExpanded(true)
-
-      const text = getTextFromElement(textElement)
-
-      if (effectiveMode === "aftersend") {
-        clearUnderlines(textElement)
-        updateLoading(true)
-        updateStatus("grey")
-        setExplanation("Checking compliance in background...")
-        
-        const senderEmail = getSenderEmail()
-        
-        const response = await sendToBackground({
-          name: "stack-mail",
-          body: {
-            text,
-            senderEmail,
-            recipientEmails: getRecipientEmails(),
-            platform: getPlatformContext()
-          }
-        })
-        
-        updateLoading(false)
-        
-        if (response.status === "green") {
-          setIsVisible(false)
-          setIsExpanded(false)
-          isProgrammaticSend.current = true
-          sendBtn.click()
-          isProgrammaticSend.current = false
-        } else {
-          const displayStatus = (response.status === "blocked" || response.status === "error") ? "clear_warn" : "error"
-          updateStatus(displayStatus as any)
-          setExplanation(`BLOCK ALERT: Outgoing email was blocked due to compliance violations. A notification has been sent to ${senderEmail}.\n\nReason: ${response.explanation || "Compliance violation detected."}`)
-          if (response.highlight) {
-            underlineText(textElement, response.highlight, displayStatus as any)
-          }
-        }
-        return
-      }
-
-      // Default Check on Send mode
-      const finalStatus = await checkCompliance(text, true)
-
-      if (finalStatus === "green") {
-        setIsVisible(false)
-        setIsExpanded(false)
-        isProgrammaticSend.current = true
-        sendBtn.click()
-        isProgrammaticSend.current = false
-      } else {
-        setIsVisible(true)
-        setIsExpanded(true)
-      }
-    }
-
-    document.addEventListener("click", handleSendClick, true)
-    return () => document.removeEventListener("click", handleSendClick, true)
-  }, [effectiveMode, unsafeDomains, status])
-
-  useEffect(() => {
-    const handleKeyDown = async (e: KeyboardEvent) => {
-      if (isProgrammaticSend.current) return
-
-      const isCtrlEnter = (e.ctrlKey || e.metaKey) && e.key === "Enter"
-      if (!isCtrlEnter) return
-
-      const target = e.target as HTMLElement
-      if (!isTextField(target)) return
-
-      if (!isAllowedOnSendSite()) return
-
-      if (effectiveMode === "realtime") {
-        clearUnderlines(target)
-        return
-      }
-
-      // Intercept Ctrl+Enter send!
-      e.preventDefault()
-      e.stopPropagation()
-      e.stopImmediatePropagation()
-
-      // Find the Send button for programmatic click later
-      const composeContainer = target.closest('.M9, .AD, form, [role="main"]')
-      const sendButton = (composeContainer?.querySelector('div[role="button"][data-tooltip*="Send"], div[role="button"][aria-label*="Send"], button[type="submit"]') ||
-                           document.querySelector('div[role="button"][data-tooltip*="Send"], div[role="button"][aria-label*="Send"], button[type="submit"]')) as HTMLElement
-
-      if (!sendButton) {
-        console.warn("SafeRail: Could not find Send button for Ctrl+Enter intercept")
-        return
-      }
-
-      sendButtonRef.current = sendButton
-
-      setIsVisible(true)
-      setIsExpanded(true)
-
-      const text = getTextFromElement(target)
-
-      if (effectiveMode === "aftersend") {
-        clearUnderlines(target)
-        updateLoading(true)
-        updateStatus("grey")
-        setExplanation("Checking compliance in background...")
-        
-        const senderEmail = getSenderEmail()
-        
-        const response = await sendToBackground({
-          name: "stack-mail",
-          body: {
-            text,
-            senderEmail,
-            platform: getPlatformContext()
-          }
-        })
-        
-        updateLoading(false)
-        
-        if (response.status === "green") {
-          setIsVisible(false)
-          setIsExpanded(false)
-          isProgrammaticSend.current = true
-          sendButton.click()
-          isProgrammaticSend.current = false
-        } else {
-          const displayStatus = (response.status === "blocked" || response.status === "error") ? "clear_warn" : "error"
-          updateStatus(displayStatus as any)
-          setExplanation(`BLOCK ALERT: Outgoing email was blocked due to compliance violations. A notification has been sent to ${senderEmail}.\n\nReason: ${response.explanation || "Compliance violation detected."}`)
-          if (response.highlight) {
-            underlineText(target, response.highlight, displayStatus as any)
-          }
-        }
-        return
-      }
-
-      // Default Check on Send mode
-      const finalStatus = await checkCompliance(text, true)
-
-      if (finalStatus === "green") {
-        setIsVisible(false)
-        setIsExpanded(false)
-        isProgrammaticSend.current = true
-        sendButton.click()
-        isProgrammaticSend.current = false
-      } else {
-        setIsVisible(true)
-        setIsExpanded(true)
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown, true)
-    return () => document.removeEventListener("keydown", handleKeyDown, true)
-  }, [effectiveMode, unsafeDomains, status])
+  }, [unsafeDomains, sessionVersion])
 
   // Drag & Snap logic
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return
+    e.preventDefault()
     const rect = widgetRef.current?.getBoundingClientRect()
     const startX = rect ? rect.left : 0
     const startY = rect ? rect.top : 0
@@ -808,11 +483,14 @@ const ComplianceWidget = () => {
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isDragging) return
-      
+
       const newX = e.clientX - dragStart.current.x
       const newY = e.clientY - dragStart.current.y
-      
-      if (Math.abs(newX - dragInitialPos.current.x) > 5 || Math.abs(newY - dragInitialPos.current.y) > 5) {
+
+      if (
+        Math.abs(newX - dragInitialPos.current.x) > 5 ||
+        Math.abs(newY - dragInitialPos.current.y) > 5
+      ) {
         hasDragged.current = true
       }
 
@@ -825,36 +503,39 @@ const ComplianceWidget = () => {
 
       const w = window.innerWidth
       const h = window.innerHeight
-      
-      const rect = widgetRef.current?.getBoundingClientRect() || { width: 56, height: 56, left: dragPos.x, top: dragPos.y }
+
+      const rect = widgetRef.current?.getBoundingClientRect() || {
+        width: 56,
+        height: 56,
+        left: dragPos.x,
+        top: dragPos.y
+      }
       const cx = rect.left + rect.width / 2
       const cy = rect.top + rect.height / 2
-      
-      const snapPoints: { x: number, y: number, corner: "tl" | "tr" | "bl" | "br" }[] = [
-          { x: 0, y: 0, corner: "tl" },
-          { x: w, y: 0, corner: "tr" },
-          { x: 0, y: h, corner: "bl" },
-          { x: w, y: h, corner: "br" }
+
+      const snapPoints: {
+        x: number
+        y: number
+        corner: "tl" | "tr" | "bl" | "br"
+      }[] = [
+        { x: 0, y: 0, corner: "tl" },
+        { x: w, y: 0, corner: "tr" },
+        { x: 0, y: h, corner: "bl" },
+        { x: w, y: h, corner: "br" }
       ]
 
       let closest = snapPoints[0]
       let minDist = Infinity
 
-      snapPoints.forEach(p => {
-          const dist = Math.sqrt((cx - p.x)**2 + (cy - p.y)**2)
-          if (dist < minDist) {
-              minDist = dist
-              closest = p
-          }
+      snapPoints.forEach((p) => {
+        const dist = Math.sqrt((cx - p.x) ** 2 + (cy - p.y) ** 2)
+        if (dist < minDist) {
+          minDist = dist
+          closest = p
+        }
       })
 
       setSnapCorner(closest.corner)
-
-      // Toggle expand on click (if not dragged)
-      if (!hasDragged.current && !isExpanded) {
-        setIsExpanded(true)
-        setIsManuallyMinimized(false)
-      }
     }
 
     if (isDragging) {
@@ -870,22 +551,7 @@ const ComplianceWidget = () => {
 
   if (!isVisible) return null
 
-  const getHeaderTitle = () => {
-    if (loading) return "Checking..."
-    if (status === "clear_warn") return isConfidential ? "Data Leak Detected" : "Violation Detected"
-    if (status === "warn") return "Warning"
-    if (status === "green") return "Compliant"
-    if (status === "error") return "Error"
-    return "Compliance"
-  }
-
-  const getStatusIcon = () => {
-    if (status === "green") return greenIcon
-    if (status === "warn") return orangeIcon
-    if (status === "clear_warn") return redIcon
-    if (status === "error") return redIcon
-    return greyIcon
-  }
+  const title = checkTitle(check)
 
   const handleMinimize = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -899,139 +565,120 @@ const ComplianceWidget = () => {
       return {
         left: `${dragPos.x}px`,
         top: `${dragPos.y}px`,
-        right: 'auto',
-        bottom: 'auto',
+        right: "auto",
+        bottom: "auto",
         transition: "none"
       }
     }
 
-    const styles: React.CSSProperties = {
-      transition: "all 0.3s cubic-bezier(0.19, 1, 0.22, 1)"
-    }
+    const styles: React.CSSProperties = {}
 
     if (snapCorner === "tl") {
       styles.left = `${margin}px`
       styles.top = `${margin}px`
-      styles.right = 'auto'
-      styles.bottom = 'auto'
+      styles.right = "auto"
+      styles.bottom = "auto"
     } else if (snapCorner === "tr") {
       styles.right = `${margin}px`
       styles.top = `${margin}px`
-      styles.left = 'auto'
-      styles.bottom = 'auto'
+      styles.left = "auto"
+      styles.bottom = "auto"
     } else if (snapCorner === "bl") {
       styles.left = `${margin}px`
       styles.bottom = `${margin}px`
-      styles.right = 'auto'
-      styles.top = 'auto'
+      styles.right = "auto"
+      styles.top = "auto"
     } else if (snapCorner === "br") {
       styles.right = `${margin}px`
       styles.bottom = `${margin}px`
-      styles.left = 'auto'
-      styles.top = 'auto'
+      styles.left = "auto"
+      styles.top = "auto"
     }
 
     return styles
   }
 
   return (
-    <div 
+    <div
       ref={widgetRef}
-      className={`compliance-widget theme-${appliedTheme} ${status} ${loading ? "pulsing" : ""} ${isExpanded ? "expanded" : "collapsed"}`}
-      onMouseDown={handleMouseDown}
-      onMouseEnter={() => { isMouseOverWidget.current = true }}
-      onMouseLeave={() => { isMouseOverWidget.current = false }}
-      tabIndex={-1}
-      style={{
-        ...getPositionStyles(),
-        cursor: isDragging ? "grabbing" : (isExpanded ? "default" : "pointer"),
-        position: "fixed",
-        outline: "none"
-      }}
-    >
+      className={`compliance-widget theme-${appliedTheme} ${status} ${loading ? "checking" : ""} ${isExpanded ? "expanded" : "collapsed"}`}
+      style={getPositionStyles()}
+      onMouseDown={handleMouseDown}>
       <div className="widget-header">
-        <div className="header-left">
-          <img 
-            src={getStatusIcon()} 
-            className="status-svg-icon" 
-            alt="status" 
-            draggable="false"
-          />
-          {isExpanded && <span>{getHeaderTitle()}</span>}
-        </div>
-        
+        <button
+          className="status-toggle"
+          type="button"
+          aria-expanded={isExpanded}
+          aria-label={`SafeRail: ${title}. ${isExpanded ? "Minimize" : "Expand"} details`}
+          onClick={(e) => {
+            if (e.detail === 0 || !hasDragged.current) {
+              setIsExpanded(!isExpanded)
+              setIsManuallyMinimized(isExpanded)
+            }
+          }}>
+          <span className="widget-mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="widget-heading">
+            <strong>SafeRail</strong>
+            <span role="status">{title}</span>
+          </span>
+        </button>
         {isExpanded && (
-          <div className="header-right">
-            <button 
-              className="reset-button" 
-              onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-              onClick={(e) => { e.stopPropagation(); handleManualCheck(); }}
-              title="Re-run compliance check"
-              disabled={loading}
-            >
+          <div className="widget-tools">
+            <button
+              title="Check draft again"
+              aria-label="Check draft again"
+              disabled={loading || isRewriting}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              onClick={handleManualCheck}>
               <ResetIcon />
             </button>
-            <button 
-                className="minimize-button"
-                onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                onClick={handleMinimize}
-                title="Minimize"
-            >
-                <MinimizeIcon />
+            <button
+              title="Minimize"
+              aria-label="Minimize"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              onClick={handleMinimize}>
+              <MinimizeIcon />
             </button>
           </div>
         )}
       </div>
-
-      {isExpanded && (
-        <>
-          {effectiveMode !== "realtime" && (status === "warn" || status === "clear_warn") && (
-            <div 
-              className="sending-halted-text" 
-              style={{
-                color: "#ff3b30",
-                fontWeight: "bold",
-                fontSize: "13px",
-                marginBottom: "10px",
-                textAlign: "left",
-                letterSpacing: "0.5px"
-              }}
-            >
-              {effectiveMode === "aftersend" ? "SENDING BLOCKED" : "SENDING HALTED"}
-            </div>
-          )}
-          <div className="widget-content">
-            {explanation}
-          </div>
-          <div className="widget-actions">
+      <div className="widget-reveal" aria-hidden={!isExpanded}>
+        <div>
+          <div
+            className="widget-detail"
+            onMouseDown={(e) => e.stopPropagation()}>
+            <p>{checkDescription(check)}</p>
             {(status === "warn" || status === "clear_warn") && (
               <>
-                <div className="action-divider" />
-                <div className="rewrite-description">
-                  Automatically rewrite text to fix violations.
+                <div className="widget-policy">
+                  <small>
+                    {status === "warn" ? "Policy flagged" : "Policy violated"}
+                  </small>
+                  <strong>{check.policy || "Policy name unavailable"}</strong>
                 </div>
-                <button 
-                  className="rewrite-button" 
-                  onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                  onClick={(e) => { e.stopPropagation(); handleRewrite(); }}
+                <button
+                  className="rewrite"
+                  tabIndex={isExpanded ? 0 : -1}
                   disabled={isRewriting}
-                >
-                  {isRewriting ? "Rewriting..." : "Rewrite for Compliance"}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={handleRewrite}>
+                  Rewrite draft
                 </button>
-                {effectiveMode === "onsend" && (
-                  <button 
-                    className="dismiss-send-button" 
-                    onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                    onClick={(e) => { e.stopPropagation(); handleDismissAndSend(); }}
-                  >
-                    Dismiss & Send
-                  </button>
-                )}
               </>
             )}
           </div>
-        </>
-      )}
+        </div>
+      </div>
     </div>
   )
 }

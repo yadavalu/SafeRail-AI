@@ -1,310 +1,245 @@
-/* contents/input_overlay.css */
-
 .compliance-widget {
+  --surface: #fff;
+  --ink: #1d2924;
+  --muted: #54645a;
+  --edge: #cdd7cf;
+  --subtle: #eff3ee;
+  --status: #52695a;
+  --mark: #e6ede7;
+  --action: #245c43;
+  --action-text: #fff;
   position: fixed;
-  z-index: 2147483647; 
-  
-  border-radius: 8px;
-  
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  transition: all 0.3s cubic-bezier(0.19, 1, 0.22, 1);
-  
-  animation: slideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-  user-select: none;
-  overflow: hidden;
+  z-index: 2147483647;
   box-sizing: border-box;
+  width: min(174px, calc(100vw - 40px));
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 3px 8px #12281b16,
+    0 10px 28px #12281b1a;
+  font:
+    13px/1.45 "Segoe UI Variable",
+    "Segoe UI",
+    -apple-system,
+    sans-serif;
+  animation: widget-in 160ms ease-out;
+  transition: width 180ms cubic-bezier(0.2, 0.7, 0.25, 1);
 }
-
-/* Collapsed State (Square with rounded corners) */
-.compliance-widget.collapsed {
-  width: 56px;
-  height: 56px;
-  padding: 10px;
-  border-radius: 12px;
+.compliance-widget.theme-dark {
+  --surface: #202b25;
+  --ink: #edf2eb;
+  --muted: #b7c8bb;
+  --edge: #445749;
+  --subtle: #2b3a31;
+  --status: #c1d9c5;
+  --mark: #34443a;
+  --action: #b6dfbc;
+  --action-text: #13271c;
+}
+.compliance-widget.expanded {
+  width: min(324px, calc(100vw - 40px));
+}
+.compliance-widget.green {
+  --status: #275b3f;
+  --mark: #dcf0df;
+}
+.compliance-widget.warn {
+  --status: #825308;
+  --mark: #fcf0ce;
+}
+.compliance-widget.clear_warn,
+.compliance-widget.error {
+  --status: #9a403b;
+  --mark: #f9e3df;
+}
+.widget-header,
+.status-toggle,
+.widget-tools {
   display: flex;
   align-items: center;
-  justify-content: center;
+}
+.widget-header {
+  min-height: 53px;
+  padding: 8px 10px;
+  gap: 5px;
+  user-select: none;
+}
+.compliance-widget button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
   cursor: pointer;
 }
-
-.compliance-widget.collapsed .widget-header {
-  margin-bottom: 0;
-  gap: 0;
+.compliance-widget button:focus-visible {
+  outline: 2px solid var(--status);
+  outline-offset: 2px;
 }
-
-.compliance-widget.collapsed .status-svg-icon {
-  width: 36px;
-  height: 36px;
+.status-toggle {
+  flex: 1;
+  min-width: 0;
+  gap: 9px;
+  text-align: left;
+  padding: 0;
 }
-
-/* Expanded State */
-.compliance-widget.expanded {
-  width: 320px;
-  height: auto;
-  padding: 18px;
+.widget-mark {
+  width: 31px;
+  height: 32px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: var(--mark);
+  color: var(--status);
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
 }
-
-/* --- THEMES --- */
-
-/* Dark Theme (Default) */
-.compliance-widget.theme-dark {
-  background-color: #1c1c1e; /* Standard iOS Dark */
-  color: #ffffff;
-  border: 2px solid #3a3a3c; 
-  box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+.widget-mark i {
+  width: 3px;
+  height: 10px;
+  background: currentColor;
+  transform: skewY(-32deg);
 }
-
-.compliance-widget.theme-dark .widget-content {
-  color: #ebebf5;
-  opacity: 0.85;
+.widget-mark i:nth-child(2) {
+  height: 17px;
 }
-
-/* Light Theme */
-.compliance-widget.theme-light {
-  background-color: #ffffff;
-  color: #000000;
-  border: 2px solid #e5e5ea;
-  box-shadow: 0 12px 40px rgba(0,0,0,0.15);
+.checking .widget-mark i {
+  animation: checking 850ms ease-in-out infinite alternate;
 }
-
-.compliance-widget.theme-light .widget-content {
-  color: #3a3a3c;
+.checking .widget-mark i:nth-child(2) {
+  animation-delay: 120ms;
+}
+.checking .widget-mark i:last-child {
+  animation-delay: 240ms;
+}
+.widget-heading {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+.widget-heading strong {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.widget-heading span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.widget-tools button {
+  display: inline-flex;
+  padding: 6px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.widget-tools button:hover {
+  background: var(--subtle);
+}
+.widget-tools svg {
+  width: 16px;
+  height: 16px;
+}
+.widget-detail {
+  border-top: 1px solid var(--edge);
+  padding: 14px;
+}
+.widget-detail p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.widget-detail .rewrite {
+  width: 100%;
+  padding: 9px 12px;
+  margin-top: 12px;
+  border-radius: 5px;
+  background: var(--action);
+  color: var(--action-text);
+  font-weight: 600;
+}
+.compliance-widget button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+@keyframes widget-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes checking {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.widget-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 180ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 120ms,
+    visibility 0s 180ms;
+}
+.expanded .widget-reveal {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.widget-reveal > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.widget-policy {
+  margin-top: 10px;
+  padding: 8px 11px;
+  background: var(--subtle);
+  border-radius: 5px;
+}
+.widget-policy small,
+.widget-policy strong {
+  display: block;
+}
+.widget-policy small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.widget-policy strong {
+  font-size: 12px;
+  margin-top: 3px;
+  font-weight: 580;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.widget-tools button,
+.rewrite {
+  transition:
+    background-color 140ms,
+    opacity 140ms;
+}
+.widget-detail .rewrite:hover {
   opacity: 0.9;
 }
-
-/* --- STATUS COLORS (Border only) --- */
-.compliance-widget.green { border-color: #34c759; }
-.compliance-widget.warn { border-color: #ff9500; }
-.compliance-widget.clear_warn { border-color: #ff3b30; }
-.compliance-widget.grey { 
-  border-color: #3a3a3c; 
-}
-.compliance-widget.theme-light.grey {
-  border-color: #c7c7cc;
-}
-
-@keyframes slideIn {
-  from { opacity: 0; transform: scale(0.9); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-/* --- HEADER --- */
-.widget-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: -0.2px;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.status-svg-icon {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-  transition: filter 0.3s ease;
-}
-
-/* --- CONTENT --- */
-.widget-content {
-  font-size: 14px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-}
-
-/* --- ACTIONS --- */
-.widget-actions {
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.reset-button {
-  background: none;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.7;
-  transition: opacity 0.2s, background-color 0.2s;
-}
-
-.reset-button:hover {
-  opacity: 1;
-  background-color: rgba(255, 255, 255, 0.1);
-}
-
-.reset-button:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-  filter: grayscale(1);
-}
-
-.theme-light .reset-button:hover {
-  background-color: rgba(0, 0, 0, 0.05);
-}
-
-.reset-button svg, .minimize-button svg {
-  width: 18px;
-  height: 18px;
-}
-
-.minimize-button {
-  background: none;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.7;
-  transition: opacity 0.2s, background-color 0.2s;
-}
-
-.minimize-button:hover {
-  opacity: 1;
-  background-color: rgba(255, 255, 255, 0.1);
-}
-
-.theme-light .minimize-button:hover {
-  background-color: rgba(0, 0, 0, 0.05);
-}
-
-.rewrite-button {
-  align-self: stretch;
-  width: 100%;
-  box-sizing: border-box;
-  text-align: center;
-  background-color: #007aff;
-  color: white;
-  border: none;
-  padding: 10px 16px;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.rewrite-button:hover {
-  background-color: #0063cc;
-}
-
-.rewrite-button:disabled {
-  background-color: #3a3a3c;
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.theme-light .rewrite-button:disabled {
-  background-color: #c7c7cc;
-}
-
-.action-divider {
-  width: 100%;
-  height: 1px;
-  background-color: rgba(255, 255, 255, 0.2);
-  margin: 4px 0;
-}
-
-.theme-light .action-divider {
-  background-color: rgba(0, 0, 0, 0.1);
-}
-
-.rewrite-description {
-  font-size: 12px;
-  opacity: 0.8;
-  text-align: left;
-  line-height: 1.4;
-}
-
-/* --- LOADING PULSE --- */
-.pulsing {
-  animation: borderPulse 0.8s infinite alternate ease-in-out;
-  border-width: 2px;
-}
-
-@keyframes borderPulse {
-  0% { 
-    border-color: #3a3a3c;
-    box-shadow: 0 0 5px rgba(255, 255, 255, 0.1);
+@media (prefers-reduced-motion: reduce) {
+  .compliance-widget,
+  .compliance-widget * {
+    animation: none !important;
+    transition: none !important;
   }
-  100% { 
-    border-color: #007aff;
-    box-shadow: 0 0 15px rgba(0, 122, 255, 0.4);
-  }
-}
-
-.theme-light .pulsing {
-  animation: borderPulseLight 0.8s infinite alternate ease-in-out;
-}
-
-@keyframes borderPulseLight {
-  0% { 
-    border-color: #c7c7cc;
-    box-shadow: 0 0 5px rgba(0, 0, 0, 0.05);
-  }
-  100% { 
-    border-color: #007aff;
-    box-shadow: 0 0 12px rgba(0, 122, 255, 0.3);
-  }
-}
-
-.compliance-widget:hover {
-    box-shadow: 0 16px 48px rgba(0,0,0,0.7);
-}
-
-.compliance-widget.theme-light:hover {
-    box-shadow: 0 16px 48px rgba(0,0,0,0.2);
-}
-
-.dismiss-send-button {
-  align-self: stretch;
-  width: 100%;
-  box-sizing: border-box;
-  text-align: center;
-  background-color: transparent;
-  border: 1px solid #3a3a3c;
-  color: inherit;
-  padding: 10px 16px;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background-color 0.2s, opacity 0.2s;
-  opacity: 0.8;
-}
-
-.dismiss-send-button:hover {
-  opacity: 1;
-  background-color: rgba(255, 255, 255, 0.1);
-}
-
-.theme-light .dismiss-send-button {
-  border-color: #c7c7cc;
-}
-
-.theme-light .dismiss-send-button:hover {
-  background-color: rgba(0, 0, 0, 0.05);
 }

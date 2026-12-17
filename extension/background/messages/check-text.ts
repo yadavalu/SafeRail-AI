@@ -1,7 +1,7 @@
 import type { PlasmoMessaging } from "@plasmohq/messaging"
 import { Storage } from "@plasmohq/storage"
 import localComplianceRules from "data-text:../../assets/compliance_rules.txt"
-import { getBackendUrl } from "../../utils/api"
+import { activityChannel, getBackendUrl } from "../../utils/api"
 
 const storage = new Storage()
 const MODEL_NAME = "saferail-llama"
@@ -24,6 +24,10 @@ export const reportAnalytics = async (type: "scanned" | "warning" | "violation" 
     })
     if (!response.ok) {
       console.error("Failed to report analytics to backend:", response.statusText)
+    } else {
+      const updates = new BroadcastChannel(activityChannel)
+      updates.postMessage("refresh")
+      updates.close()
     }
   } catch (e) {
     console.error("Analytics Error:", e);
@@ -49,7 +53,7 @@ export const getRules = async () => {
 }
 
 export const matchRule = async (ruleViolated: string | null | undefined): Promise<string | null> => {
-  if (!ruleViolated) return null;
+  if (typeof ruleViolated !== "string" || !ruleViolated.trim()) return null;
   try {
     const rulesText = await getRules();
     const configuredRules = rulesText
@@ -130,12 +134,13 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
       res.send({
         status: "clear_warn",
         confidential: true,
+        policy: piiRule,
         explanation: `Sensitive data detected: ${foundTypes}. \n\nThis violates confidentiality protocols.`
       })
       return
     }
   } catch (error: any) {
-    res.send({ status: "grey", explanation: `${error.message}`, confidential: false });
+    res.send({ status: "error", explanation: `${error.message}`, confidential: false });
     return;
   }
 
@@ -209,11 +214,12 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
 
     if (result.status === "clear_warn") await reportAnalytics("violation", matchedRule || undefined, senderEmail);
     if (result.status === "warn") await reportAnalytics("warning", matchedRule || undefined, senderEmail);
-    if (result.explanation == "") result.explanation = " ";
+    if (!["green", "warn", "clear_warn"].includes(result.status)) throw new Error("The model returned an unrecognized check result. Please try again.")
 
     res.send({
-      status: result.status || "grey",
-      explanation: result.explanation || "Error parsing response.",
+      status: result.status,
+      policy: typeof matchedRule === "string" ? matchedRule : null,
+      explanation: typeof result.explanation === "string" ? result.explanation.trim() : "",
       highlight: result.highlight || null,
       confidential: false
     })
@@ -221,7 +227,7 @@ const handler: PlasmoMessaging.MessageHandler = async (req, res) => {
   } catch (error: any) {
     let msg = error instanceof Error ? error.message : (error.message || "Unknown error occurred");
     if (msg === "LLM_SERVER_DOWN") msg = "LLM Server (Ollama) is down. Please ensure Ollama is running.";
-    res.send({ status: "grey", explanation: `${msg}`, confidential: false })
+    res.send({ status: "error", explanation: `${msg}`, confidential: false })
   }
 }
 
