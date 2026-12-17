@@ -1,5 +1,7 @@
 # SafeRail AI
 
+https://github.com/user-attachments/assets/6032c591-4dc2-4536-9698-e269e323414d
+
 SafeRail AI checks drafts against workplace policies while employees write in a browser. After a typing pause, the writing assistant shows the result beside the editor. When a check flags a draft, the toolbar popup can show the policy, the reason, the matching words, and the time of the check. The employee can edit the draft or request a rewrite and review the new result before sending.
 
 The project includes a Chromium Manifest V3 extension built with Plasmo, React, and TypeScript, and a Python backend built with Flask and Waitress. Firebase provides sign-in and Firestore storage. The backend can send inference requests to Gemini or run them locally through Ollama.
@@ -7,11 +9,6 @@ The project includes a Chromium Manifest V3 extension built with Plasmo, React, 
 [DEMO](#demo) · [Local setup](#local-setup) · [First draft check](#run-your-first-draft-check) · [Workspace administration](#workspace-administration) · [Development and packaging](#development-and-packaging) · [Troubleshooting](#troubleshooting)
 
 ## DEMO
-
-[![Watch the SafeRail AI demo](docs/demo-preview.jpg)](docs/demo.mp4)
-
-[Watch the demo (MP4)](docs/demo.mp4)
-
 
 To access the demo, follow the following steps
 1. Navigate to release [v_demo](https://github.com/yadavalu/SafeRail-AI/releases/tag/v_demo)
