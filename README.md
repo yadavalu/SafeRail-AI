@@ -1,7 +1,5 @@
 # SafeRail AI
 
-![](docs/demo.mp4)
-
 <video width="320" height="240" controls>
   <source src="docs/demo.mp4" type="video/mp4">
 </video>
@@ -13,6 +11,8 @@ The project includes a Chromium Manifest V3 extension built with Plasmo, React, 
 [DEMO](#demo) · [Local setup](#local-setup) · [First draft check](#run-your-first-draft-check) · [Workspace administration](#workspace-administration) · [Development and packaging](#development-and-packaging) · [Troubleshooting](#troubleshooting)
 
 ## DEMO
+
+### Watch a video demo [here](docs/demo.mp4)!
 
 To access the demo, follow the following steps
 1. Navigate to release [v_demo](https://github.com/yadavalu/SafeRail-AI/releases/tag/v_demo)
