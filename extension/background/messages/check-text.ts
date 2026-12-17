@@ -7,7 +7,7 @@ const storage = new Storage()
 const MODEL_NAME = "saferail-llama"
 
 const DEFAULT_OLLAMA = "http://localhost:11434/api/chat"
-const DEFAULT_PRESIDIO = "https://llm.saferail.io/analyze"
+
 
 // --- ANALYTICS ---
 // --- ANALYTICS ---
@@ -85,7 +85,7 @@ export const matchRule = async (ruleViolated: string | null | undefined): Promis
 // --- HELPER: Call Presidio ---
 export const checkConfidentiality = async (text: string) => {
   try {
-    const endpoint = await storage.get("presidioEndpoint") || DEFAULT_PRESIDIO
+    const endpoint = (await storage.get<string>("presidioEndpoint")) || (await getBackendUrl("/analyze"))
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -96,7 +96,7 @@ export const checkConfidentiality = async (text: string) => {
 
     if (!response.ok) {
       if (response.status === 404) {
-        throw new Error(`PRESIDIO_ERROR: 404 (Not Found). Please ensure your endpoint includes '/analyze' (e.g., ${DEFAULT_PRESIDIO}).`);
+        throw new Error(`PRESIDIO_ERROR: 404 (Not Found). Please ensure your endpoint includes '/analyze' (configured URL: ${endpoint}).`);
       }
       throw new Error(`PRESIDIO_ERROR: ${response.status}`);
     }

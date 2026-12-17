@@ -3,8 +3,8 @@ import { Storage } from "@plasmohq/storage"
 export const activityChannel = "saferail-analytics-updated"
 
 const storage = new Storage()
-export const defaultHost = "http://localhost:3000"
-export const cloudHost = "https://llm.saferail.io"
+export const localHost = "http://localhost:3000"
+export const cloudHost = "https://dev.saferail.io"
 
 export function endpointUrl(host: string, path: string) {
   let base = host.trim().replace(/\/+$/, "")
@@ -14,7 +14,7 @@ export function endpointUrl(host: string, path: string) {
 
 export async function getBackendUrl(path: string) {
   return endpointUrl(
-    (await storage.get<string>("baseHost")) || defaultHost,
+    (await storage.get<string>("baseHost")) || cloudHost,
     path
   )
 }

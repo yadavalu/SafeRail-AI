@@ -4,7 +4,7 @@ import { Storage } from "@plasmohq/storage"
 import { useStorage } from "@plasmohq/storage/hook"
 
 import { Brand, Icon, useAppearance } from "./ui"
-import { cloudHost, defaultHost, endpointUrl } from "./utils/api"
+import { cloudHost, endpointUrl, localHost } from "./utils/api"
 import {
   checkDescription,
   checkTitle,
@@ -34,7 +34,7 @@ function Connections({
   const [preset, setPreset] = useState(
     host === cloudHost
       ? "cloud"
-      : host === defaultHost || host === "http://localhost"
+      : host === localHost || host === "http://localhost"
         ? "local"
         : "custom"
   )
@@ -79,7 +79,7 @@ function Connections({
             setPreset(e.target.value)
             changeHost(
               e.target.value === "local"
-                ? defaultHost
+                ? localHost
                 : e.target.value === "cloud"
                   ? cloudHost
                   : ""
@@ -135,7 +135,7 @@ function Connections({
 export default function Popup() {
   const { theme, setTheme, applied } = useAppearance()
   const [model, setModel] = useStorage("modelType", "gemini")
-  const [host] = useStorage("baseHost", defaultHost)
+  const [host] = useStorage("baseHost", cloudHost)
   const [llm, setLlm] = useStorage<string>("ollamaEndpoint")
   const [pii] = useStorage<string>("presidioEndpoint")
   const [user, , { isLoading }] = useStorage<{ name?: string; email: string }>(
@@ -292,7 +292,7 @@ export default function Popup() {
                 host={host}
                 model={model}
                 modelUrl={llm || endpointUrl(host, modelPath(model))}
-                analyzerUrl={pii || endpointUrl(cloudHost, "/analyze")}
+                analyzerUrl={pii || endpointUrl(host, "/analyze")}
                 close={() => setOpen(false)}
               />
             )}
